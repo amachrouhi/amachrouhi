@@ -1,0 +1,368 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CaseStatus {
+  OPEN
+  FOLLOW_UP
+  CLOSED
+  URGENT
+  ARCHIVED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FollowUpType {
+  INTERVIEW
+  CHECKIN
+  INCIDENT
+  REVIEW
+}
+
+enum ReportType {
+  INITIAL_ASSESSMENT
+  FOLLOW_UP
+  REFERRAL
+  CLOSURE
+  EXECUTIVE_SUMMARY
+}
+
+enum AlertType {
+  NO_FOLLOWUP
+  HIGH_RISK
+  LEGAL_BARRIER
+  HOUSING_INSTABILITY
+  HEALTH_URGENT
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  code        String   @unique
+  territoryId String?
+  territory   Territory? @relation(fields: [territoryId], references: [id])
+  users       User[]
+  resources   Resource[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Territory {
+  id           String   @id @default(cuid())
+  name         String
+  province      String?
+  organizations Organization[]
+  resources    Resource[]
+  cases        YouthCase[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id               String      @id @default(cuid())
+  email            String      @unique
+  fullName         String
+  passwordHash     String
+  roleId           String
+  role             Role        @relation(fields: [roleId], references: [id])
+  organizationId   String?
+  organization     Organization? @relation(fields: [organizationId], references: [id])
+  isActive         Boolean     @default(true)
+  lastLoginAt      DateTime?
+  assignedCases    YouthCase[] @relation("CaseProfessional")
+  followUps        FollowUp[]
+  notes            Note[]
+  reports          Report[]
+  auditLogs        AuditLog[]
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+}
+
+model YouthCase {
+  id                    String      @id @default(cuid())
+  caseCode              String      @unique
+  firstName             String
+  lastName              String
+  birthDate             DateTime
+  gender                String?
+  nationality           String?
+  nie                   String?
+  passport              String?
+  phone                 String?
+  email                 String?
+  territoryId           String?
+  territory             Territory?  @relation(fields: [territoryId], references: [id])
+  organizationId        String?
+  organization          Organization? @relation(fields: [organizationId], references: [id])
+  status                CaseStatus   @default(OPEN)
+  assignedProfessionalId String?
+  assignedProfessional  User?        @relation("CaseProfessional", fields: [assignedProfessionalId], references: [id])
+  intakeSummary         String?
+  confidentialityBasis  String?
+  assessments           CaseAssessment[]
+  riskScores            RiskScore[]
+  followUps             FollowUp[]
+  notes                 Note[]
+  attachments           Attachment[]
+  reports               Report[]
+  resourceMatches       CaseResourceMatch[]
+  alerts                Alert[]
+  tags                  String[]
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  deletedAt             DateTime?
+}
+
+model CaseAssessment {
+  id              String                       @id @default(cuid())
+  caseId          String
+  youthCase       YouthCase                    @relation(fields: [caseId], references: [id])
+  assessmentDate  DateTime                     @default(now())
+  professionalId  String
+  professional    User                         @relation(fields: [professionalId], references: [id])
+  legalDimension  LegalDimension?
+  housingDimension HousingDimension?
+  healthDimension HealthDimension?
+  competenciesDimension CompetenciesDimension?
+  educationEmploymentDimension EducationEmploymentDimension?
+  overallNotes    String?
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+}
+
+model LegalDimension {
+  id                    String          @id @default(cuid())
+  assessmentId          String          @unique
+  assessment            CaseAssessment  @relation(fields: [assessmentId], references: [id])
+  hasDocumentation      Boolean
+  legalStatus           String
+  guardianshipMonths    Int?
+  benefitsAccess        Boolean
+  empadronamiento       Boolean
+  regularizationStatus  String?
+  legalBarriers         String?
+  notes                 String?
+}
+
+model HousingDimension {
+  id                    String         @id @default(cuid())
+  assessmentId          String         @unique
+  assessment            CaseAssessment @relation(fields: [assessmentId], references: [id])
+  housingType           String
+  monthlyIncome         Float?
+  receivesBenefits      Boolean
+  economicStability     Int
+  foodSecurity          Int
+  homelessnessRisk      Int
+  notes                 String?
+}
+
+model HealthDimension {
+  id                    String         @id @default(cuid())
+  assessmentId          String         @unique
+  assessment            CaseAssessment @relation(fields: [assessmentId], references: [id])
+  trauma                Int
+  anxiety               Int
+  depression            Int
+  substanceUse          Int
+  selfHarmRisk          Int
+  tsiAccess             Boolean
+  psychologicalFollowUp Boolean
+  healthBarriers        String?
+  notes                 String?
+}
+
+model CompetenciesDimension {
+  id                   String         @id @default(cuid())
+  assessmentId         String         @unique
+  assessment           CaseAssessment @relation(fields: [assessmentId], references: [id])
+  domesticAutonomy     Int
+  budgetManagement     Int
+  languageSkills       Int
+  digitalSkills        Int
+  selfCare             Int
+  decisionMaking       Int
+  socialSkills         Int
+  processAdherence     Int
+  notes                String?
+}
+
+model EducationEmploymentDimension {
+  id                    String         @id @default(cuid())
+  assessmentId          String         @unique
+  assessment            CaseAssessment @relation(fields: [assessmentId], references: [id])
+  educationLevel        String
+  homologatedStudies    Boolean
+  workExperienceMonths  Int?
+  professionalInterests String?
+  employabilityScore    Int
+  trainingPath          String?
+  notes                 String?
+}
+
+model RiskScore {
+  id                 String    @id @default(cuid())
+  caseId             String
+  youthCase          YouthCase @relation(fields: [caseId], references: [id])
+  assessmentId       String?
+  overallScore       Float
+  overallLevel       RiskLevel
+  legalRisk          Float
+  housingRisk        Float
+  healthRisk         Float
+  educationWorkRisk  Float
+  socialRisk         Float
+  riskFactors        String[]
+  protectiveFactors  String[]
+  explanation        String
+  createdAt          DateTime  @default(now())
+}
+
+model Resource {
+  id                   String      @id @default(cuid())
+  name                 String
+  type                 String
+  description          String
+  requirements         String
+  minAge               Int?
+  maxAge               Int?
+  compatibleWithBenefit Boolean    @default(true)
+  requiresNie          Boolean     @default(false)
+  territoryId          String?
+  territory            Territory?  @relation(fields: [territoryId], references: [id])
+  organizationId       String?
+  organization         Organization? @relation(fields: [organizationId], references: [id])
+  slotsAvailable       Int         @default(0)
+  managerEntity        String?
+  referralPriority     Int         @default(3)
+  contact              String?
+  observations         String?
+  isActive             Boolean     @default(true)
+  matches              CaseResourceMatch[]
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+}
+
+model CaseResourceMatch {
+  id             String     @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase  @relation(fields: [caseId], references: [id])
+  resourceId     String
+  resource       Resource   @relation(fields: [resourceId], references: [id])
+  score          Float
+  rationale      String
+  status         String     @default("PROPOSED")
+  createdById    String
+  createdBy      User       @relation(fields: [createdById], references: [id])
+  createdAt      DateTime   @default(now())
+}
+
+model Report {
+  id             String      @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase   @relation(fields: [caseId], references: [id])
+  authorId       String
+  author         User        @relation(fields: [authorId], references: [id])
+  type           ReportType
+  title          String
+  body           String
+  fileUrl        String?
+  signed         Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+}
+
+model FollowUp {
+  id             String       @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase    @relation(fields: [caseId], references: [id])
+  professionalId String
+  professional   User         @relation(fields: [professionalId], references: [id])
+  type           FollowUpType
+  summary        String
+  incidents      String?
+  nextReviewDate DateTime?
+  createdAt      DateTime     @default(now())
+}
+
+model Note {
+  id             String      @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase   @relation(fields: [caseId], references: [id])
+  authorId       String
+  author         User        @relation(fields: [authorId], references: [id])
+  content        String
+  internal       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+}
+
+model Attachment {
+  id             String      @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase   @relation(fields: [caseId], references: [id])
+  fileName       String
+  filePath       String
+  mimeType       String
+  uploadedById   String
+  uploadedAt     DateTime    @default(now())
+}
+
+model AuditLog {
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id])
+  entity         String
+  entityId       String
+  action         String
+  beforeData     Json?
+  afterData      Json?
+  ip             String?
+  createdAt      DateTime    @default(now())
+}
+
+model Alert {
+  id             String      @id @default(cuid())
+  caseId         String
+  caseRecord     YouthCase   @relation(fields: [caseId], references: [id])
+  type           AlertType
+  severity       RiskLevel
+  message        String
+  resolved       Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+}
